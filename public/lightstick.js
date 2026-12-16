@@ -2,7 +2,8 @@
 // Cuando la página /diagnostico encuentre los valores reales, pégalos aquí.
 // template: bytes en hex; {r} {g} {b} se reemplazan por 0-255.
 const PROFILES = {
-  SE: { service: null, char: null, template: '53 03 {r} {g} {b}' }, // SIN VERIFICAR
+  // SE: formato tomado del tráfico de la app oficial (SELF MODE). {ck} = suma de bytes desde el 3.º, módulo 256
+  SE: { service: '00010203-0405-0607-0809-0a0b0c0d1911', char: '00010203-0405-0607-0809-0a0b0c0d2b19', template: '01 01 0b 00 00 {r} {g} {b} 00 00 {ck}' },
   V3: { service: null, char: null, template: '53 03 {r} {g} {b}' }, // SIN VERIFICAR
   V4: { service: null, char: null, template: '53 03 {r} {g} {b}' }, // SIN VERIFICAR
 };
@@ -40,7 +41,10 @@ const LS = {
 
   bytes(tpl, hex) {
     const v = { '{r}': parseInt(hex.slice(1, 3), 16), '{g}': parseInt(hex.slice(3, 5), 16), '{b}': parseInt(hex.slice(5, 7), 16) };
-    return Uint8Array.from(tpl.trim().split(/\s+/).map(t => (t in v ? v[t] : parseInt(t, 16))));
+    const toks = tpl.trim().split(/\s+/);
+    const arr = toks.filter(t => t !== '{ck}').map(t => (t in v ? v[t] : parseInt(t, 16)));
+    if (toks.includes('{ck}')) arr.push(arr.slice(2).reduce((a, b) => a + b, 0) & 0xff);
+    return Uint8Array.from(arr);
   },
 
   // Cola de 1: si llegan colores mientras se escribe, solo se envía el último

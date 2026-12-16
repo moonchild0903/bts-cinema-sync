@@ -24,8 +24,8 @@
 
 <div id="test" hidden>
   <h3>2. Probar comandos</h3>
-  <p>Plantilla (hex; usa {r} {g} {b}):</p>
-  <input type="text" id="tpl" value="53 03 {r} {g} {b}">
+  <p>Plantilla (hex; usa {r} {g} {b} y {ck} para el checksum):</p>
+  <input type="text" id="tpl" value="01 01 0b 00 00 {r} {g} {b} 00 00 {ck}">
   <input type="color" id="col" value="#ff0000">
   <button id="send">Enviar prueba</button>
   <p>Si el lightstick cambia al color elegido, esa combinación sirve.</p>
