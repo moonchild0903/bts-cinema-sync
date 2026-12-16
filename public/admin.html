@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin · BTS Cinema Sync</title>
+<style>
+  body{margin:0;font-family:Arial,sans-serif;background:#222327;color:#fff;max-width:460px;margin:auto;padding:0 16px 40px}
+  h1{margin:24px 0 12px;font-size:28px} hr{border:0;border-top:1px solid #fff;margin:0 -16px 24px}
+  .card{background:#222327;border-radius:22px;padding:22px;box-shadow:8px 8px 20px #0007,-4px -4px 12px #2c2d33}
+  .wheel{position:relative;width:100%;aspect-ratio:1;touch-action:none;cursor:crosshair}
+  canvas{width:100%;height:100%;border-radius:50%;display:block}
+  .knob{position:absolute;width:30px;height:30px;margin:-15px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #0008;pointer-events:none}
+  input[type=range]{width:100%;margin:24px 0 12px;height:28px;-webkit-appearance:none;background:linear-gradient(90deg,#000,#fff);border:1px solid #fff}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 5px #000a}
+  button{width:100%;padding:18px;border:0;border-radius:8px;font-size:18px;font-weight:bold;cursor:pointer;margin-top:8px}
+  .white{background:#fff;color:#111} .red{background:#ff4757;color:#fff;margin-top:20px}
+  input[type=password]{width:100%;padding:14px;font-size:16px;border-radius:8px;border:0;box-sizing:border-box}
+  .stats{display:flex;justify-content:space-around;margin-top:20px;text-align:center}.stats b{font-size:26px;display:block}
+  .preview{height:14px;border-radius:7px;margin-top:16px;background:#000;border:1px solid #fff}
+</style>
+</head>
+<body>
+<h1>ADMIN</h1><hr>
+
+<div id="login" class="card">
+  <p>Contraseña de administrador</p>
+  <input type="password" id="pw" autofocus>
+  <button class="white" id="enter">Entrar</button>
+  <p id="err" style="color:#ff6b6b"></p>
+</div>
+
+<div id="panel" hidden>
+  <div class="card">
+    <div class="wheel" id="wrap"><canvas id="wheel"></canvas><div class="knob" id="knob"></div></div>
+    <input type="range" id="bri" min="0" max="100" value="100">
+    <div class="preview" id="preview"></div>
+    <button class="white" id="blackout">BLACKOUT</button>
+  </div>
+  <div class="stats"><div><b id="nArmys">0</b>armys en la sala</div><div><b id="nLs">0</b>lightsticks conectados</div></div>
+  <button class="red" id="close">Cerrar sala y enviar mensaje final</button>
+  <button class="white" id="reopen" hidden>Abrir sala nueva</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const socket = io();
+let h = 0, s = 1, v = 1, black = false, last = 0, closed = false;
+
+function hsv(h, s, v) {
+  const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return [f(5), f(3), f(1)].map(x => Math.round(x * 255));
+}
+const hex = ([r, g, b]) => '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+
+// Rueda de color: tono = ángulo, saturación = distancia al centro (blanco al centro)
+const S = 500, cv = $('wheel'); cv.width = cv.height = S;
+const ctx = cv.getContext('2d'), img = ctx.createImageData(S, S);
+for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+  const dx = x - S / 2 + .5, dy = y - S / 2 + .5, d = Math.hypot(dx, dy) / (S / 2), i = (y * S + x) * 4;
+  if (d > 1) continue;
+  const [r, g, b] = hsv((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, d, 1);
+  img.data.set([r, g, b, 255], i);
+}
+ctx.putImageData(img, 0, 0);
+
+function current() { return black ? '#000000' : hex(hsv(h, s, v)); }
+function render() {
+  const a = h * Math.PI / 180;
+  $('knob').style.left = (50 + 50 * s * Math.cos(a)) + '%';
+  $('knob').style.top = (50 + 50 * s * Math.sin(a)) + '%';
+  $('preview').style.background = current();
+  $('blackout').textContent = black ? 'QUITAR BLACKOUT' : 'BLACKOUT';
+}
+function push(force) {
+  render();
+  const now = Date.now();
+  if (force || now - last > 60) { last = now; socket.emit('set-color', current()); }
+}
+function fromPointer(e) {
+  const r = $('wrap').getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  h = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+  s = Math.min(1, Math.hypot(dx, dy) / (r.width / 2));
+  black = false; push();
+}
+let drag = false;
+$('wrap').onpointerdown = e => { drag = true; $('wrap').setPointerCapture(e.pointerId); fromPointer(e); };
+$('wrap').onpointermove = e => drag && fromPointer(e);
+$('wrap').onpointerup = () => { drag = false; push(true); };
+$('bri').oninput = e => { v = e.target.value / 100; black = false; push(); };
+$('bri').onchange = () => push(true);
+$('blackout').onclick = () => { black = !black; push(true); };
+
+$('close').onclick = () => { if (confirm('¿Cerrar la sala? Las armys verán el mensaje final.')) socket.emit('close-session'); };
+$('reopen').onclick = () => socket.emit('open-session');
+
+socket.on('counts', c => { $('nArmys').textContent = c.armys; $('nLs').textContent = c.lightsticks; });
+socket.on('state', st => { closed = st.closed; $('close').hidden = closed; $('reopen').hidden = !closed; });
+
+function login(pw) {
+  socket.emit('admin-login', pw, ok => {
+    if (!ok) { sessionStorage.removeItem('pw'); $('err').textContent = 'Contraseña incorrecta'; return; }
+    sessionStorage.setItem('pw', pw);
+    $('login').hidden = true; $('panel').hidden = false; render();
+  });
+}
+$('enter').onclick = () => login($('pw').value);
+$('pw').onkeydown = e => e.key === 'Enter' && login($('pw').value);
+socket.on('connect', () => { const p = sessionStorage.getItem('pw'); if (p) login(p); });
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnóstico Bluetooth</title>
+<style>
+  body{font-family:Arial,sans-serif;background:#121212;color:#fff;max-width:640px;margin:auto;padding:16px}
+  button,input,textarea,select{padding:10px;margin:4px 0;border-radius:6px;border:0;font-size:15px;max-width:100%;box-sizing:border-box}
+  button{background:#8a2be2;color:#fff;font-weight:bold;cursor:pointer}
+  textarea,input[type=text]{width:100%;background:#2a2a2a;color:#fff;font-family:monospace}
+  pre{background:#000;padding:10px;border-radius:6px;white-space:pre-wrap;font-size:12px}
+  .ch{background:#1e1e1e;padding:8px;border-radius:6px;margin:6px 0;font-size:13px;word-break:break-all}
+</style>
+</head>
+<body>
+<h2>Diagnóstico de lightstick</h2>
+<p>Abre esto en Chrome (Android o PC) o en Bluefy (iPhone), con el lightstick en modo Bluetooth y desvinculado de la app oficial.</p>
+<select id="ver"><option>SE</option><option>V3</option><option>V4</option></select><br>
+<p>UUIDs extra de servicio (opcional, uno por línea, por si ya conoces alguno):</p>
+<textarea id="extra" rows="2"></textarea>
+<button id="go">1. Conectar y listar servicios</button>
+<div id="list"></div>
+
+<div id="test" hidden>
+  <h3>2. Probar comandos</h3>
+  <p>Plantilla (hex; usa {r} {g} {b}):</p>
+  <input type="text" id="tpl" value="53 03 {r} {g} {b}">
+  <input type="color" id="col" value="#ff0000">
+  <button id="send">Enviar prueba</button>
+  <p>Si el lightstick cambia al color elegido, esa combinación sirve.</p>
+  <button id="save">3. Generar perfil para lightstick.js</button>
+  <pre id="out"></pre>
+</div>
+<h3>Registro</h3><pre id="log"></pre>
+
+<script src="lightstick.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const log = m => $('log').textContent += m + '\n';
+let chosen = null;
+
+$('go').onclick = async () => {
+  if (!LS.supported()) return log('Este navegador no soporta Web Bluetooth (en iPhone usa Bluefy).');
+  const extra = $('extra').value.split('\n').map(x => x.trim().toLowerCase()).filter(Boolean);
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [...COMMON_SERVICES, ...extra] });
+    log('Dispositivo: ' + (dev.name || '(sin nombre)'));
+    const srv = await dev.gatt.connect();
+    const list = await srv.getPrimaryServices();
+    log('Servicios visibles: ' + list.length);
+    $('list').innerHTML = '';
+    for (const s of list) {
+      const cs = await s.getCharacteristics().catch(() => []);
+      cs.forEach(c => {
+        const p = Object.keys(c.properties).filter(k => c.properties[k]).join(', ');
+        const d = document.createElement('div'); d.className = 'ch';
+        d.innerHTML = `<label><input type="radio" name="c"> servicio ${s.uuid}<br>característica ${c.uuid}<br>propiedades: ${p}</label>`;
+        d.querySelector('input').onchange = () => { chosen = { service: s.uuid, char: c.uuid, c }; LS.ch = c; $('test').hidden = false; };
+        $('list').appendChild(d);
+      });
+    }
+    log('Elige la característica con "write" y prueba. Si no aparece ninguna, el lightstick usa un servicio que Chrome no puede ver sin saber su UUID.');
+  } catch (e) { log('Error: ' + e.message); }
+};
+$('send').onclick = async () => {
+  try { await LS.send($('col').value, $('tpl').value); log('Enviado: ' + [...LS.bytes($('tpl').value, $('col').value)].map(b => b.toString(16).padStart(2, '0')).join(' ')); }
+  catch (e) { log('Error: ' + e.message); }
+};
+$('save').onclick = () => {
+  if (!chosen) return;
+  $('out').textContent = `${$('ver').value}: { service: '${chosen.service}', char: '${chosen.char}', template: '${$('tpl').value}' },`;
+};
+</script>
+</body>
+</html>

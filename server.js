@@ -6,36 +6,69 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-// Servir archivos estáticos desde la carpeta 'public'
-app.use(express.static('public'));
+// Cambia esta contraseña en Render: Environment > ADMIN_PASSWORD
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'cambiame';
+
+const state = { color: '#000000', closed: false };
+const btConnected = new Set(); // sockets con lightstick conectado
+
+// /admin y /diagnostico sirven admin.html y diagnostico.html
+app.use(express.static('public', { extensions: ['html'] }));
+
+const counts = () => ({
+  armys: io.sockets.adapter.rooms.get('armys')?.size || 0,
+  lightsticks: btConnected.size,
+});
+const pushCounts = () => io.to('admins').emit('counts', counts());
 
 io.on('connection', (socket) => {
-    console.log('Un usuario se ha conectado:', socket.id);
+  socket.on('join-army', () => {
+    socket.join('armys');
+    socket.emit('state', state);
+    pushCounts();
+  });
 
-    socket.on('join-room', (room) => {
-        socket.join(room);
-        console.log(`Usuario ${socket.id} se unió a la ${room}`);
-    });
+  socket.on('bt-status', (ok) => {
+    ok === true ? btConnected.add(socket.id) : btConnected.delete(socket.id);
+    pushCounts();
+  });
 
-    socket.on('change-color', (data) => {
-        if (data.room === 'admin' || data.targetRoom) {
-            io.to(data.targetRoom || 'Sala-1').emit('update-color', { color: data.color });
-        } else {
-            io.to(data.room).emit('update-color', data);
-        }
-    });
+  socket.on('admin-login', (password, cb) => {
+    if (password !== ADMIN_PASSWORD) return cb?.(false);
+    socket.data.admin = true;
+    socket.join('admins');
+    cb?.(true);
+    socket.emit('state', state);
+    pushCounts();
+  });
 
-    socket.on('close-all-rooms', () => {
-        console.log('¡Cerrando todas las salas y enviando mensaje final!');
-        io.emit('show-closing-message');
-    });
+  socket.on('set-color', (color) => {
+    if (!socket.data.admin || !/^#[0-9a-f]{6}$/i.test(color)) return;
+    state.color = color;
+    io.to('armys').emit('color', color);
+  });
 
-    socket.on('disconnect', () => {
-        console.log('Usuario desconectado:', socket.id);
-    });
+  socket.on('close-session', () => {
+    if (!socket.data.admin) return;
+    state.closed = true;
+    state.color = '#000000';
+    io.to('armys').emit('color', '#000000');
+    io.to('armys').emit('closed');
+    io.to('admins').emit('state', state);
+  });
+
+  socket.on('open-session', () => {
+    if (!socket.data.admin) return;
+    state.closed = false;
+    io.to('armys').emit('reopened');
+    io.to('admins').emit('state', state);
+  });
+
+  socket.on('disconnect', () => {
+    btConnected.delete(socket.id);
+    setTimeout(pushCounts, 0);
+  });
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-    console.log(`Servidor corriendo en http://localhost:${PORT}`);
-});
+server.listen(PORT, () => console.log(`Servidor en http://localhost:${PORT}`));
