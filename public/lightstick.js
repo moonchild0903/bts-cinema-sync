@@ -8,12 +8,12 @@ const PROFILES = {
 };
 
 const COMMON_SERVICES = [
+  '00010203-0405-0607-0809-0a0b0c0d1911', // servicio propio del lightstick SE (visto en chrome://bluetooth-internals)
   '0000ffe0-0000-1000-8000-00805f9b34fb', '0000fff0-0000-1000-8000-00805f9b34fb',
   '6e400001-b5a3-f393-e0a9-e50e24dcca9e', '0000180a-0000-1000-8000-00805f9b34fb',
   '0000180f-0000-1000-8000-00805f9b34fb', '0000ffd0-0000-1000-8000-00805f9b34fb',
   '0000ff00-0000-1000-8000-00805f9b34fb', '0000fee0-0000-1000-8000-00805f9b34fb',
 ];
-const GENERIC = /^0000(1800|1801|180a)-/;
 
 const LS = {
   dev: null, ch: null, tpl: null, busy: false, next: null,
@@ -31,15 +31,9 @@ const LS = {
     if (p.service && p.char) {
       this.ch = await (await srv.getPrimaryService(p.service)).getCharacteristic(p.char);
     } else {
-      for (const s of await srv.getPrimaryServices()) {
-        if (GENERIC.test(s.uuid)) continue;
-        try {
-          for (const c of await s.getCharacteristics()) {
-            if (c.properties.write || c.properties.writeWithoutResponse) { this.ch = c; break; }
-          }
-        } catch (e) {}
-        if (this.ch) break;
-      }
+      // Sin perfil verificado NO se escribe nada: podría ser el canal de actualización de firmware.
+      srv.disconnect();
+      throw new Error('Este modelo aún no tiene un canal de color verificado. Usa /diagnostico.');
     }
     if (!this.ch) throw new Error('No encontré un canal de control en este lightstick.');
   },
