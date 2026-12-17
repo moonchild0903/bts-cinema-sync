@@ -16,8 +16,9 @@
 </head>
 <body>
 <div class="box" id="app">
-  <h2>BTS Cinema Sync 💜</h2>
-  <p id="msg" class="small">Esperando la función…</p>
+  <h2>Borahae Cinema Experience 💜</h2>
+<p style="margin:-8px 0 16px;font-size:15px;color:#c58bff;">"Vive la experiencia como en un concierto"</p>
+<p id="msg" class="small">Esperando la función…</p>
   <div class="dot" id="dot"></div>
   <select id="ver"><option value="SE">Lightstick SE</option><option value="V3">Lightstick Ver. 3</option><option value="V4">Lightstick Ver. 4</option></select>
   <button id="btn">Conectar mi lightstick</button>
@@ -46,7 +47,7 @@ function paint(hex) {
 function showEnd() { LS.disconnect(); $('app').hidden = true; $('end').hidden = false; document.body.style.background = '#121212'; }
 
 socket.on('connect', () => socket.emit('join-army'));
-socket.on('state', s => { s.closed ? showEnd() : paint(s.color); $('msg').textContent = 'Sala abierta ✨'; });
+socket.on('state', s => { s.closed ? showEnd() : paint(s.color); $('msg').textContent = 'Sala abierta '; });
 socket.on('color', paint);
 socket.on('closed', showEnd);
 socket.on('reopened', () => location.reload());
@@ -58,10 +59,10 @@ $('btn').onclick = async () => {
   const st = $('st'); st.className = ''; st.textContent = 'Buscando lightstick…';
   try {
     await LS.connect($('ver').value, {
-      onLost: retry => { st.className = 'err'; st.textContent = retry ? '⚠️ Se perdió la conexión, reconectando…' : '⚠️ Lightstick desconectado. Presiona Conectar otra vez.'; socket.emit('bt-status', false); },
-      onBack: () => { st.className = 'ok'; st.textContent = '✅ Lightstick conectado'; socket.emit('bt-status', true); LS.send(lastColor); },
+      onLost: retry => { st.className = 'err'; st.textContent = retry ? ' Se perdió la conexión, reconectando…' : ' Lightstick desconectado. Presiona Conectar otra vez.'; socket.emit('bt-status', false); },
+      onBack: () => { st.className = 'ok'; st.textContent = ' Lightstick conectado'; socket.emit('bt-status', true); LS.send(lastColor); },
     });
-    st.className = 'ok'; st.textContent = '✅ Lightstick conectado';
+    st.className = 'ok'; st.textContent = ' Lightstick conectado';
     socket.emit('bt-status', true);
     LS.send(lastColor);
   } catch (e) {
