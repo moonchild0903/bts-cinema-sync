@@ -76,7 +76,7 @@ function render() {
 function push(force) {
   render();
   const now = Date.now();
-  if (force || now - last > 60) { last = now; socket.emit('set-color', current()); }
+  if (force || now - last > 100) { last = now; socket.emit('set-color', current()); }
 }
 function fromPointer(e) {
   const r = $('wrap').getBoundingClientRect();

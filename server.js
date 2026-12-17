@@ -15,6 +15,20 @@ const btConnected = new Set(); // sockets con lightstick conectado
 // /admin y /diagnostico sirven admin.html y diagnostico.html
 app.use(express.static('public', { extensions: ['html'] }));
 
+// Máx. ~10 colores/seg hacia las armys; si llegan más rápido, se manda solo el último
+let lastSent = 0, pendingColor = null, colorTimer = null;
+function broadcastColor(color) {
+  state.color = color;
+  const wait = 100 - (Date.now() - lastSent);
+  if (wait <= 0) { lastSent = Date.now(); io.to('armys').emit('color', color); return; }
+  pendingColor = color;
+  if (!colorTimer) colorTimer = setTimeout(() => {
+    colorTimer = null;
+    if (pendingColor) { lastSent = Date.now(); io.to('armys').emit('color', pendingColor); pendingColor = null; }
+  }, wait);
+}
+function cancelPending() { clearTimeout(colorTimer); colorTimer = null; pendingColor = null; }
+
 const counts = () => ({
   armys: io.sockets.adapter.rooms.get('armys')?.size || 0,
   lightsticks: btConnected.size,
@@ -44,12 +58,12 @@ io.on('connection', (socket) => {
 
   socket.on('set-color', (color) => {
     if (!socket.data.admin || !/^#[0-9a-f]{6}$/i.test(color)) return;
-    state.color = color;
-    io.to('armys').emit('color', color);
+    broadcastColor(color);
   });
 
   socket.on('close-session', () => {
     if (!socket.data.admin) return;
+    cancelPending();
     state.closed = true;
     state.color = '#000000';
     io.to('armys').emit('color', '#000000');

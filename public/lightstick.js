@@ -20,23 +20,42 @@ const LS = {
   dev: null, ch: null, tpl: null, busy: false, next: null,
   supported: () => !!navigator.bluetooth,
 
-  async connect(version, onDisconnect) {
+  // cb: { onLost(reintentando:boolean), onBack() }
+  async connect(version, cb = {}) {
     const p = PROFILES[version] || PROFILES.SE;
     const optionalServices = [...COMMON_SERVICES];
     if (p.service) optionalServices.push(p.service);
+    this.p = p; this.cb = cb; this.manual = false;
     this.dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices });
-    this.dev.addEventListener('gattserverdisconnected', () => { this.ch = null; onDisconnect && onDisconnect(); });
+    this.dev.addEventListener('gattserverdisconnected', () => this._lost());
+    try { await this._link(); }
+    catch (e) { this.cb = {}; this.manual = true; this.disconnect(); throw e; }
+  },
+
+  async _link() {
+    const p = this.p;
     const srv = await this.dev.gatt.connect();
-    this.tpl = p.template;
-    this.ch = null;
+    this.tpl = p.template; this.ch = null;
     if (p.service && p.char) {
       this.ch = await (await srv.getPrimaryService(p.service)).getCharacteristic(p.char);
     } else {
       // Sin perfil verificado NO se escribe nada: podría ser el canal de actualización de firmware.
-      srv.disconnect();
       throw new Error('Este modelo aún no tiene un canal de color verificado. Usa /diagnostico.');
     }
     if (!this.ch) throw new Error('No encontré un canal de control en este lightstick.');
+  },
+
+  // Si se cae la conexión, reintenta solo (hasta 8 veces, esperando 1, 2, 4, 8… segundos)
+  async _lost() {
+    this.ch = null; this.busy = false; this.next = null;
+    if (this.manual) { this.cb.onLost && this.cb.onLost(false); return; }
+    this.cb.onLost && this.cb.onLost(true);
+    for (let i = 0; i < 8 && !this.manual; i++) {
+      await new Promise(r => setTimeout(r, Math.min(1000 * 2 ** i, 8000)));
+      if (this.manual) return;
+      try { await this._link(); this.cb.onBack && this.cb.onBack(); return; } catch (e) {}
+    }
+    this.cb.onLost && this.cb.onLost(false);
   },
 
   bytes(tpl, hex) {
@@ -61,5 +80,5 @@ const LS = {
     if (this.next) { const n = this.next; this.next = null; this.send(n, tpl); }
   },
 
-  disconnect() { try { this.dev && this.dev.gatt.connected && this.dev.gatt.disconnect(); } catch (e) {} },
+  disconnect() { this.manual = true; try { this.dev && this.dev.gatt.connected && this.dev.gatt.disconnect(); } catch (e) {} },
 };

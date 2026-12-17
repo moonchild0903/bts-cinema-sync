@@ -9,7 +9,7 @@
   .box{width:min(92vw,380px);background:#1e1e1e;padding:24px;border-radius:14px;box-shadow:0 4px 14px #0008}
   .dot{width:120px;height:120px;border-radius:50%;margin:16px auto;border:3px solid #fff;background:#000;transition:background .15s}
   button,select{width:100%;padding:12px;margin:6px 0;border:0;border-radius:8px;font-size:16px;font-weight:bold}
-  button{background:#00cec9;color:#121212;cursor:pointer} button.alt{background:#8a2be2;color:#fff}
+  button{background:#8a2be2;color:#fff;cursor:pointer}
   .ok{color:#00e676}.err{color:#ff6b6b}.small{font-size:13px;color:#aaa}
   a{color:#c58bff}
 </style>
@@ -21,7 +21,6 @@
   <div class="dot" id="dot"></div>
   <select id="ver"><option value="SE">Lightstick SE</option><option value="V3">Lightstick Ver. 3</option><option value="V4">Lightstick Ver. 4</option></select>
   <button id="btn">Conectar mi lightstick</button>
-  <button id="screen" class="alt">Usar mi pantalla como luz</button>
   <p id="st"></p>
   <p id="ios" class="small" hidden>Este navegador no soporta Bluetooth web. En iPhone abre esta misma página en la app gratuita <b>Bluefy</b> (App Store). En Android usa Chrome.</p>
   <p class="small">Apaga o desvincula tu lightstick de la app oficial de BTS antes de conectar.</p>
@@ -37,12 +36,11 @@
 <script>
 const $ = id => document.getElementById(id);
 const socket = io();
-let screenMode = false, lastColor = '#000000';
+let lastColor = '#000000';
 
 function paint(hex) {
   lastColor = hex;
   $('dot').style.background = hex;
-  document.body.style.background = screenMode ? hex : '#121212';
   LS.send(hex);
 }
 function showEnd() { LS.disconnect(); $('app').hidden = true; $('end').hidden = false; document.body.style.background = '#121212'; }
@@ -59,7 +57,10 @@ $('btn').onclick = async () => {
   if (!LS.supported()) return $('ios').hidden = false;
   const st = $('st'); st.className = ''; st.textContent = 'Buscando lightstick…';
   try {
-    await LS.connect($('ver').value, () => { st.className = 'err'; st.textContent = '⚠️ Lightstick desconectado'; socket.emit('bt-status', false); });
+    await LS.connect($('ver').value, {
+      onLost: retry => { st.className = 'err'; st.textContent = retry ? '⚠️ Se perdió la conexión, reconectando…' : '⚠️ Lightstick desconectado. Presiona Conectar otra vez.'; socket.emit('bt-status', false); },
+      onBack: () => { st.className = 'ok'; st.textContent = '✅ Lightstick conectado'; socket.emit('bt-status', true); LS.send(lastColor); },
+    });
     st.className = 'ok'; st.textContent = '✅ Lightstick conectado';
     socket.emit('bt-status', true);
     LS.send(lastColor);
@@ -67,7 +68,6 @@ $('btn').onclick = async () => {
     st.className = 'err'; st.textContent = 'No se pudo conectar: ' + e.message;
   }
 };
-$('screen').onclick = () => { screenMode = !screenMode; $('screen').textContent = screenMode ? 'Volver a modo normal' : 'Usar mi pantalla como luz'; paint(lastColor); };
 </script>
 </body>
 </html>
