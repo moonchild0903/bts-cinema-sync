@@ -5,7 +5,9 @@ const PROFILES = {
   // SE: formato tomado del tráfico de la app oficial (SELF MODE). {ck} = suma de bytes desde el 3.º, módulo 256
   SE: { service: '00010203-0405-0607-0809-0a0b0c0d1911', char: '00010203-0405-0607-0809-0a0b0c0d2b19', template: '01 01 0b 00 00 {r} {g} {b} 00 00 {ck}' },
   V3: { service: null, char: null, template: '53 03 {r} {g} {b}' }, // SIN VERIFICAR
-  V4: { service: null, char: null, template: '53 03 {r} {g} {b}' }, // SIN VERIFICAR
+  // V4: formato tomado del tráfico de la app oficial (Modo Auto), 225 escrituras a esta característica.
+  // El brillo no se manda aparte: la app escala R, G y B. Se escribe CON respuesta (Write), sin checksum.
+  V4: { service: '0001fe01-0000-1000-8000-00805f9800c4', char: '0001ff02-0000-1000-8000-00805f9800c4', template: '01 {r} {g} {b}' },
 };
 
 const COMMON_SERVICES = [
